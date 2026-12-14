@@ -41,7 +41,7 @@ dialog{background:var(--panel);color:var(--tx);border:1px solid var(--cy);paddin
 <section class="p" style="grid-row:1"><h2>LAUNCH</h2><div id="apps"></div></section>
 <section class="p" id="log"></section>
 <form id="bar"><input id="in" autocomplete="off" placeholder="Ask Jarvis. Try 'help'.">
- <button type="button" id="setupBtn">Voice setup</button><button type="button" id="mute">Voice: on</button><button>Send</button></form>
+ <button type="button" id="micBtn">Mic: off</button><button type="button" id="setupBtn">Voice setup</button><button type="button" id="mute">Voice: on</button><button>Send</button></form>
 <dialog id="dlg"><h2>VOICE SETUP (FISH AUDIO)</h2>
  <label for="key">API key (stored encrypted on this PC)</label><input id="key" type="password" autocomplete="off">
  <label for="voiceId">Voice model ID</label><input id="voiceId" autocomplete="off">
@@ -50,6 +50,12 @@ dialog{background:var(--panel);color:var(--tx);border:1px solid var(--cy);paddin
 const APPS={Discord:'discord://',Spotify:'spotify:',Steam:'steam://open/main',Teams:'msteams:',Zoom:'zoommtg://',Slack:'slack://open',Telegram:'tg://',WhatsApp:'whatsapp://',Calculator:'calculator:',Settings:'ms-settings:',Clock:'ms-clock:',Photos:'ms-photos:','Microsoft Store':'ms-windows-store:',YouTube:'https://youtube.com',Google:'https://google.com',Gmail:'https://mail.google.com',Netflix:'https://netflix.com',Twitch:'https://twitch.tv',Reddit:'https://reddit.com',Maps:'https://maps.google.com',GitHub:'https://github.com',Claude:'https://claude.ai'};
 const $=s=>document.querySelector(s), log=$('#log');
 let voice=true;
+const desk=!!window.jarvis;
+const J=window.jarvis||{
+ open:async t=>{try{if(/^https?:/i.test(t))return !!window.open(t,'_blank');const a=document.createElement('a');a.href=t;a.click();return true}catch{return false}},
+ stats:async()=>({cpu:0,mem:0,uptime:0,host:'browser mode'}),
+ tts:async()=>{throw new Error('BROWSER')},getCfg:async()=>({}),setCfg:async()=>true,onFocus(){}
+};
 let cur,keep,warned=false;
 function ringOn(on){$('#ring').classList.toggle('talk',on)}
 function browserSpeak(t){return new Promise(res=>{
@@ -61,27 +67,28 @@ function browserSpeak(t){return new Promise(res=>{
   u.onerror=e=>{ringOn(false);add('ai','(Windows voice error: '+e.error+')');res()};
   s.speak(u)},80)})}
 async function say(t){add('ai','JARVIS: '+t);if(!voice)return;
- try{const buf=await window.jarvis.tts(t);if(cur)cur.pause();
+ try{const buf=await J.tts(t);if(cur)cur.pause();
   cur=new Audio(URL.createObjectURL(new Blob([buf],{type:'audio/mpeg'})));
   cur.onplay=()=>ringOn(true);cur.onended=()=>ringOn(false);await cur.play()}
  catch(e){const msg=String(e.message||e).replace(/^Error invoking remote method 'tts': (Error: )?/,'');
-  if(/No Fish Audio key/.test(msg)){if(!warned){warned=true;add('ai',"(No Fish Audio key yet. Click 'Voice setup' to add it. Using the Windows voice for now.)")}}
+  if(msg==='BROWSER'){}
+  else if(/No Fish Audio key/.test(msg)){if(!warned){warned=true;add('ai',"(No Fish Audio key yet. Click 'Voice setup' to add it. Using the Windows voice for now.)")}}
   else add('ai','(Fish Audio failed: '+msg+'. Using the Windows voice.)');
   await browserSpeak(t)}}
 function add(c,t){const d=document.createElement('div');d.className=c;d.textContent=t;log.append(d);log.scrollTop=log.scrollHeight}
-async function open(name){const k=Object.keys(APPS).find(a=>a.toLowerCase()===name.toLowerCase().trim());
+async function openApp(name){const k=Object.keys(APPS).find(a=>a.toLowerCase()===name.toLowerCase().trim());
  if(!k)return say(`I don't have "${name}" yet. Add it to the APPS list.`);
- say(`Opening ${k}.`);if(!await window.jarvis.open(APPS[k]))say(`${k} didn't respond. It may not be installed.`)}
-for(const k in APPS){const b=document.createElement('button');b.textContent=k;b.onclick=()=>open(k);$('#apps').append(b)}
+ say(`Opening ${k}.`);if(!await J.open(APPS[k]))say(`${k} didn't open. It may not be installed, or the browser blocked the pop-up.`)}
+for(const k in APPS){const b=document.createElement('button');b.textContent=k;b.onclick=()=>openApp(k);$('#apps').append(b)}
 const notes=JSON.parse(localStorage.notes||'[]');
 function drawNotes(){$('#notes').innerHTML='';notes.forEach(n=>{const li=document.createElement('li');li.textContent=n;$('#notes').append(li)})}drawNotes();
 const commands=[
  [/^help$/,()=>say('Try: say hello (tests the voice), open spotify, search cats, time, date, stats, timer 5 (minutes), note buy milk, clear notes, mute.')],
  [/^(what('| i)s the )?time$/,()=>say('It is '+new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})+'.')],
  [/^(what('| i)s the |what day is it|today'?s? )?date$|^what day is it$/,()=>say(new Date().toLocaleDateString([], {weekday:'long',month:'long',day:'numeric'})+'.')],
- [/^stats?$/,async()=>{const s=await window.jarvis.stats();say(`CPU ${s.cpu} percent, memory ${s.mem} percent, up ${s.uptime} hours.`)}],
- [/^open (.+)$/,m=>open(m[1])],
- [/^search (.+)$/,m=>{say(`Searching for ${m[1]}.`);window.jarvis.open('https://www.google.com/search?q='+encodeURIComponent(m[1]))}],
+ [/^stats?$/,async()=>{const s=await J.stats();say(`CPU ${s.cpu} percent, memory ${s.mem} percent, up ${s.uptime} hours.`)}],
+ [/^open (.+)$/,m=>openApp(m[1])],
+ [/^search (.+)$/,m=>{say(`Searching for ${m[1]}.`);J.open('https://www.google.com/search?q='+encodeURIComponent(m[1]))}],
  [/^note (.+)$/,m=>{notes.push(m[1]);localStorage.notes=JSON.stringify(notes);drawNotes();say('Noted.')}],
  [/^clear notes$/,()=>{notes.length=0;localStorage.notes='[]';drawNotes();say('Notes cleared.')}],
  [/^timer (\d+(\.\d+)?)$/,m=>{const mins=+m[1],li=document.createElement('li');li.textContent=`${mins} min timer`;$('#timers').append(li);say(`Timer set for ${mins} minutes.`);setTimeout(()=>{li.remove();say(`Your ${mins} minute timer is done.`)},mins*60000)}],
@@ -95,10 +102,26 @@ $('#bar').onsubmit=e=>{e.preventDefault();let t=$('#in').value.trim();if(!t)retu
  for(const [re,fn] of commands){const m=t.match(re);if(m)return fn(m)}
  say("I didn't catch that. Type 'help' to see what I can do.")};
 function setBar(id,v){const e=$(id);e.querySelector('span:last-child').textContent=v+'%';e.querySelector('b').style.width=v+'%';e.classList.toggle('hot',v>85)}
-setInterval(async()=>{const s=await window.jarvis.stats();setBar('#b-cpu',s.cpu);setBar('#b-mem',s.mem);$('#meta').textContent=`${s.host} - up ${s.uptime}h`},2000);
-$('#setupBtn').onclick=async()=>{const c=await window.jarvis.getCfg();$('#voiceId').value=c.voiceId;$('#key').value='';$('#key').placeholder=c.hasKey?'Saved - leave blank to keep':'Paste your Fish Audio API key';$('#dlg').showModal()};
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;let rec=null,want=false;
+function mic(on){
+ if(!SR){add('ai',desk?'(Voice input does not work in the desktop app yet. Use the web version in Edge or Chrome, or type.)':'(This browser cannot do speech recognition. Use Edge or Chrome.)');return}
+ want=on;$('#micBtn').textContent='Mic: '+(on?'on':'off');
+ if(!on){if(rec)rec.stop();return}
+ rec=new SR();rec.continuous=true;rec.interimResults=false;rec.lang='en-US';
+ rec.onresult=e=>{for(let i=e.resultIndex;i<e.results.length;i++){if(!e.results[i].isFinal)continue;
+  const t=e.results[i][0].transcript.trim();if($('#ring').classList.contains('talk'))continue;
+  if(!/jarvis/i.test(t)){add('me','(heard: '+t+' - start with "Hey Jarvis")');continue}
+  $('#in').value=t;$('#bar').requestSubmit()}};
+ rec.onerror=e=>{if(e.error==='not-allowed'||e.error==='service-not-allowed'){want=false;$('#micBtn').textContent='Mic: off';add('ai','(Microphone blocked. Allow it in the address bar, then click Mic again.)')}else if(e.error==='network')add('ai','(Speech service unreachable. Check your internet.)')};
+ rec.onend=()=>{if(want)try{rec.start()}catch{}};
+ try{rec.start();say('Listening. Say Hey Jarvis, then your command.')}catch{}}
+$('#micBtn').onclick=()=>mic(!want);
+if(!desk){$('#setupBtn').style.display='none';$('#meta').textContent='Browser mode: system stats need the desktop app'}
+if(desk)setInterval(async()=>{const s=await J.stats();setBar('#b-cpu',s.cpu);setBar('#b-mem',s.mem);$('#meta').textContent=`${s.host} - up ${s.uptime}h`},2000);
+$('#setupBtn').onclick=async()=>{const c=await J.getCfg();$('#voiceId').value=c.voiceId;$('#key').value='';$('#key').placeholder=c.hasKey?'Saved - leave blank to keep':'Paste your Fish Audio API key';$('#dlg').showModal()};
 $('#cancel').onclick=()=>$('#dlg').close();
-$('#save').onclick=async()=>{await window.jarvis.setCfg({key:$('#key').value.trim(),voiceId:$('#voiceId').value.trim()});$('#dlg').close();say('Voice settings saved.')};
-window.jarvis.onFocus(()=>$('#in').focus());
+$('#save').onclick=async()=>{await J.setCfg({key:$('#key').value.trim(),voiceId:$('#voiceId').value.trim()});$('#dlg').close();say('Voice settings saved.')};
+J.onFocus(()=>$('#in').focus());
+add('ai',desk?'(Desktop app mode)':'(Browser mode)');
 say('Good day. All systems online.');
 </script></body></html>
