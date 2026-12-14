@@ -20,3 +20,6 @@ npm start
 
 ## Add your own apps / commands
 Edit the `APPS` list and `commands` in `index.html`.
+
+## Mortal Kombat voice (Fish Audio)
+Click **Voice setup**, paste your Fish Audio API key and (optionally) change the voice model ID. The key is stored encrypted on your PC, never in the repo. Without a key, JARVIS falls back to the built-in Windows voice.

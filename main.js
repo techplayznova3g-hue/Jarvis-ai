@@ -1,4 +1,5 @@
-const { app, BrowserWindow, Tray, Menu, globalShortcut, ipcMain, shell, nativeImage } = require('electron');
+const { app, BrowserWindow, Tray, Menu, globalShortcut, ipcMain, shell, nativeImage, safeStorage } = require('electron');
+const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
@@ -62,4 +63,31 @@ ipcMain.handle('stats', () => {
     uptime: Math.round(os.uptime() / 3600 * 10) / 10,
     host: os.hostname()
   };
+});
+
+// ---- Fish Audio voice ----
+const DEFAULT_VOICE = 'd13f84b987ad4f22b56d2b47f4eb838e'; // Mortal Kombat voice (not a secret)
+const cfgPath = () => path.join(app.getPath('userData'), 'config.json');
+const loadCfg = () => { try { return JSON.parse(fs.readFileSync(cfgPath(), 'utf8')); } catch { return {}; } };
+const getKey = (c) => !c.key ? null : c.key.startsWith('enc:')
+  ? safeStorage.decryptString(Buffer.from(c.key.slice(4), 'base64')) : c.key.slice(4);
+ipcMain.handle('getCfg', () => { const c = loadCfg(); return { voiceId: c.voiceId || DEFAULT_VOICE, hasKey: !!c.key }; });
+ipcMain.handle('setCfg', (_e, { key, voiceId }) => {
+  const c = loadCfg();
+  if (voiceId) c.voiceId = voiceId;
+  if (key) c.key = safeStorage.isEncryptionAvailable()
+    ? 'enc:' + safeStorage.encryptString(key).toString('base64') : 'raw:' + key;
+  fs.writeFileSync(cfgPath(), JSON.stringify(c));
+  return true;
+});
+ipcMain.handle('tts', async (_e, text) => {
+  const c = loadCfg(), key = getKey(c);
+  if (!key) throw new Error('No Fish Audio key set');
+  const r = await fetch('https://api.fish.audio/v1/tts', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', model: 's3-pro' },
+    body: JSON.stringify({ text, reference_id: c.voiceId || DEFAULT_VOICE, format: 'mp3' })
+  });
+  if (!r.ok) throw new Error('Fish Audio error ' + r.status);
+  return Buffer.from(await r.arrayBuffer());
 });
