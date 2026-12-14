@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'">
+<title>JARVIS</title>
+<style>
+:root{--bg:#041218;--panel:#06202a;--line:#0d4a5c;--cy:#00e5ff;--dim:#6fb6c4;--warn:#ffa726;--tx:#d4f6fb}
+*{box-sizing:border-box;margin:0}
+body{background:radial-gradient(circle at 50% 35%,#07303c,var(--bg) 70%);color:var(--tx);font:14px "Segoe UI",system-ui,sans-serif;height:100vh;display:grid;grid-template-columns:260px 1fr 260px;grid-template-rows:1fr 200px auto;gap:12px;padding:14px}
+.p{background:var(--panel);border:1px solid var(--line);padding:12px;border-radius:4px;overflow:auto}
+h2{font:600 12px Consolas,monospace;color:var(--cy);letter-spacing:.12em;margin-bottom:10px}
+.bar{margin-bottom:9px}.bar div:first-child{display:flex;justify-content:space-between;font-size:12px;color:var(--dim)}
+.bar i{display:block;height:4px;background:#0a2f3b;margin-top:3px}.bar b{display:block;height:100%;background:var(--cy);transition:width .6s}
+.bar.hot b{background:var(--warn)}
+#core{grid-row:1;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:14px}
+.ring{width:210px;height:210px;border-radius:50%;border:3px solid var(--cy);box-shadow:0 0 30px #00e5ff55,inset 0 0 30px #00e5ff33;position:relative;display:grid;place-items:center}
+.ring::before{content:"";position:absolute;inset:18px;border-radius:50%;border:8px dashed var(--cy);opacity:.7;animation:spin 18s linear infinite}
+.ring::after{content:"";width:60px;height:60px;border-radius:50%;background:var(--cy);box-shadow:0 0 40px var(--cy)}
+.ring.talk::after{animation:pulse .5s infinite alternate}
+@keyframes spin{to{transform:rotate(360deg)}}@keyframes pulse{to{transform:scale(1.35)}}
+@media(prefers-reduced-motion:reduce){.ring::before,.ring.talk::after{animation:none}}
+#status{font:13px Consolas,monospace;color:var(--dim)}
+#apps{display:flex;flex-wrap:wrap;gap:6px}
+button{background:#08303c;color:var(--cy);border:1px solid var(--line);padding:5px 9px;font:12px "Segoe UI";cursor:pointer;border-radius:3px}
+button:hover,button:focus-visible{background:var(--cy);color:#00222b;outline:none}
+#log{grid-column:1/4;font:13px Consolas,monospace;line-height:1.6}
+#log .me{color:var(--dim)}#log .ai{color:var(--tx)}
+#bar{grid-column:1/4;display:flex;gap:8px}
+input{flex:1;background:#031017;border:1px solid var(--line);color:var(--tx);padding:10px;font:14px Consolas,monospace;border-radius:3px}
+input:focus{outline:1px solid var(--cy)}
+#notes li,#timers li{font-size:12px;color:var(--dim);margin-left:16px;margin-bottom:4px}
+</style></head><body>
+<section class="p" style="grid-row:1"><h2>SYSTEM</h2>
+ <div class="bar" id="b-cpu"><div><span>CPU</span><span>0%</span></div><i><b></b></i></div>
+ <div class="bar" id="b-mem"><div><span>Memory</span><span>0%</span></div><i><b></b></i></div>
+ <div style="font-size:12px;color:var(--dim)" id="meta"></div>
+ <h2 style="margin-top:16px">NOTES</h2><ul id="notes"></ul>
+ <h2 style="margin-top:16px">TIMERS</h2><ul id="timers"></ul>
+</section>
+<section id="core"><div class="ring" id="ring"></div><div id="status">Standing by</div></section>
+<section class="p" style="grid-row:1"><h2>LAUNCH</h2><div id="apps"></div></section>
+<section class="p" id="log"></section>
+<form id="bar"><input id="in" autocomplete="off" placeholder="Ask Jarvis. Try 'help'.">
+ <button type="button" id="mute">Voice: on</button><button>Send</button></form>
+<script>
+const APPS={Discord:'discord://',Spotify:'spotify:',Steam:'steam://open/main',Teams:'msteams:',Zoom:'zoommtg://',Slack:'slack://open',Telegram:'tg://',WhatsApp:'whatsapp://',Calculator:'calculator:',Settings:'ms-settings:',Clock:'ms-clock:',Photos:'ms-photos:','Microsoft Store':'ms-windows-store:',YouTube:'https://youtube.com',Google:'https://google.com',Gmail:'https://mail.google.com',Netflix:'https://netflix.com',Twitch:'https://twitch.tv',Reddit:'https://reddit.com',Maps:'https://maps.google.com',GitHub:'https://github.com',Claude:'https://claude.ai'};
+const $=s=>document.querySelector(s), log=$('#log');
+let voice=true;
+function say(t){add('ai','JARVIS: '+t);if(!voice)return;const u=new SpeechSynthesisUtterance(t);u.onstart=()=>$('#ring').classList.add('talk');u.onend=()=>$('#ring').classList.remove('talk');speechSynthesis.cancel();speechSynthesis.speak(u)}
+function add(c,t){const d=document.createElement('div');d.className=c;d.textContent=t;log.append(d);log.scrollTop=log.scrollHeight}
+async function open(name){const k=Object.keys(APPS).find(a=>a.toLowerCase()===name.toLowerCase().trim());
+ if(!k)return say(`I don't have "${name}" yet. Add it to the APPS list.`);
+ say(`Opening ${k}.`);if(!await window.jarvis.open(APPS[k]))say(`${k} didn't respond. It may not be installed.`)}
+for(const k in APPS){const b=document.createElement('button');b.textContent=k;b.onclick=()=>open(k);$('#apps').append(b)}
+const notes=JSON.parse(localStorage.notes||'[]');
+function drawNotes(){$('#notes').innerHTML='';notes.forEach(n=>{const li=document.createElement('li');li.textContent=n;$('#notes').append(li)})}drawNotes();
+const commands=[
+ [/^help$/,()=>say('Try: open spotify, search cats, time, date, stats, timer 5 (minutes), note buy milk, clear notes, mute.')],
+ [/^(what('| i)s the )?time$/,()=>say('It is '+new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})+'.')],
+ [/^(what('| i)s the |what day is it|today'?s? )?date$|^what day is it$/,()=>say(new Date().toLocaleDateString([], {weekday:'long',month:'long',day:'numeric'})+'.')],
+ [/^stats?$/,async()=>{const s=await window.jarvis.stats();say(`CPU ${s.cpu} percent, memory ${s.mem} percent, up ${s.uptime} hours.`)}],
+ [/^open (.+)$/,m=>open(m[1])],
+ [/^search (.+)$/,m=>{say(`Searching for ${m[1]}.`);window.jarvis.open('https://www.google.com/search?q='+encodeURIComponent(m[1]))}],
+ [/^note (.+)$/,m=>{notes.push(m[1]);localStorage.notes=JSON.stringify(notes);drawNotes();say('Noted.')}],
+ [/^clear notes$/,()=>{notes.length=0;localStorage.notes='[]';drawNotes();say('Notes cleared.')}],
+ [/^timer (\d+(\.\d+)?)$/,m=>{const mins=+m[1],li=document.createElement('li');li.textContent=`${mins} min timer`;$('#timers').append(li);say(`Timer set for ${mins} minutes.`);setTimeout(()=>{li.remove();say(`Your ${mins} minute timer is done.`)},mins*60000)}],
+ [/^(mute|unmute)$/,m=>setVoice(m[1]==='unmute')],
+];
+function setVoice(v){voice=v;$('#mute').textContent='Voice: '+(v?'on':'off');if(v)say('Voice on.');else speechSynthesis.cancel()}
+$('#mute').onclick=()=>setVoice(!voice);
+$('#bar').onsubmit=e=>{e.preventDefault();let t=$('#in').value.trim();if(!t)return;$('#in').value='';add('me','YOU: '+t);
+ t=t.toLowerCase().replace(/^(hey |hi |ok )?jarvis[, ]*/,'').replace(/[?.!]+$/,'').replace(/^please /,'');
+ for(const [re,fn] of commands){const m=t.match(re);if(m)return fn(m)}
+ say("I didn't catch that. Type 'help' to see what I can do.")};
+function setBar(id,v){const e=$(id);e.querySelector('span:last-child').textContent=v+'%';e.querySelector('b').style.width=v+'%';e.classList.toggle('hot',v>85)}
+setInterval(async()=>{const s=await window.jarvis.stats();setBar('#b-cpu',s.cpu);setBar('#b-mem',s.mem);$('#meta').textContent=`${s.host} - up ${s.uptime}h`},2000);
+window.jarvis.onFocus(()=>$('#in').focus());
+say('Good day. All systems online.');
+</script></body></html>

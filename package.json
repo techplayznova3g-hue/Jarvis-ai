@@ -1,0 +1,22 @@
+{
+  "name": "jarvis-pc",
+  "version": "1.0.0",
+  "description": "J.A.R.V.I.S. - a background assistant for your PC",
+  "main": "main.js",
+  "author": "you",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win --publish never"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.you.jarvis",
+    "productName": "JARVIS",
+    "files": ["main.js", "preload.js", "index.html", "assets/**"],
+    "win": { "target": "nsis", "icon": "assets/icon.png" },
+    "nsis": { "oneClick": true, "runAfterFinish": true }
+  }
+}
